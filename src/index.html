@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>unkernel + Steam in the browser</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      padding: 10px 14px;
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+    #term {
+      flex: 1;
+      margin: 0;
+      padding: 14px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    form {
+      display: flex;
+      border-top: 1px solid #30363d;
+      background: #161b22;
+    }
+    input {
+      flex: 1;
+      background: transparent;
+      border: 0;
+      color: #e6edf3;
+      padding: 10px 14px;
+      font: inherit;
+      outline: none;
+    }
+    button {
+      background: #238636;
+      color: #fff;
+      border: 0;
+      padding: 0 16px;
+      font: inherit;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span>steam in the browser</span>
+    <span id="status">booting</span>
+  </header>
+  <pre id="term"></pre>
+  <form id="cmd-form">
+    <input id="cmd-input" placeholder="type a linux command" autocomplete="off" />
+    <button type="submit">send cmd</button>
+  </form>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
