@@ -37,12 +37,11 @@ try {
   });
 
   vm.write(
-    [
-      'echo "works, $(uname -a) "',
-      'ls -la /usr/bin/steam /opt/steamcmd/steamcmd.sh $(command -v box64 || true) 2>&1',
-      'LIBGL_ALWAYS_SOFTWARE=1 STEAMOS=1 STEAM_RUNTIME=1 DBUS_FATAL_WARNINGS=0 xvfb-run -a -s "-screen 0 1280x720x24" /usr/bin/steam -no-cef-sandbox -cef-disable-gpu 2>&1 || true',
-    ].join("\n") + "\n"
-  );
+      [
+        'ls -la /usr/bin/steam /opt/steamcmd/steamcmd.sh $(command -v box64 || true) 2>&1',
+        'sudo -u user env HOME=/home/user LIBGL_ALWAYS_SOFTWARE=1 STEAMOS=1 STEAM_RUNTIME=1 DBUS_FATAL_WARNINGS=0 xvfb-run -a -s "-screen 0 1280x720x24" /usr/bin/steam -no-cef-sandbox -cef-disable-gpu 2>&1 || true',
+      ].join("\n") + "\n"
+    );
 } catch (err) {
   statusEl.textContent = "boot failed";
   log(`\n[Error] ${err?.stack || err}\n`);
