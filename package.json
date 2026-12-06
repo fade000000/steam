@@ -1,0 +1,11 @@
+{
+  "name": "steam",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "unkernel": "latest"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}
