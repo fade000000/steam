@@ -1,4 +1,4 @@
-name: Build & Deploy Unkernel Steam
+name: Deploy Existing Steam Artifact to GitHub Pages
 
 on:
   workflow_dispatch:
@@ -7,57 +7,56 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up QEMU for ARM64 rootfs
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-
-      - name: Install erofs-utils
-        run: sudo apt-get update && sudo apt-get install -y erofs-utils
-
-      - name: Build ARM64 Debian + Steam erofs image
+      - name: Find latest github-pages artifact
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          docker build --platform=linux/arm64 -t unkernel-steam .
-          CID=$(docker create --platform=linux/arm64 unkernel-steam)
-          mkdir -p rootfs dist
-          docker export "$CID" | sudo tar -xf - -C rootfs
-          docker rm "$CID"
-          # Ensure /etc/resolv.conf exists and pack labelled kwroot for unkernel
-          sudo mkdir -p rootfs/etc
-          echo "nameserver 1.1.1.1" | sudo tee rootfs/etc/resolv.conf >/dev/null
-          sudo mkfs.erofs -L kwroot -zlz4hc dist/steam.erofs rootfs || sudo mkfs.erofs -L kwroot dist/steam.erofs rootfs
+          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=github-pages&per_page=10" --jq '[.artifacts[] | select(.expired == false)][0].workflow_run.id')
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "No active github-pages artifact found!"
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Reusing artifact from run: $RUN_ID"
 
-      - name: Bundle unkernel SDK + WASM + HTML
-        uses: actions/setup-node@v4
+      - name: Download existing github-pages artifact
+        uses: actions/download-artifact@v4
         with:
-          node-version: 22
+          name: github-pages
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: raw-artifact
 
-      - run: |
-          npm install
-          npx esbuild src/main.js --bundle --format=esm --outfile=dist/app.js
-          find node_modules/unkernel -name "unkernel.wasm" -exec cp {} dist/unkernel.wasm \;
-          cp src/index.html dist/index.html
+      - name: Extract and verify files
+        run: |
+          mkdir -p dist
+          tar -xf raw-artifact/artifact.tar -C dist
+          ls -lh dist/
 
-      - name: Upload GitHub Pages artifact
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
-  deploy:
-    needs: build
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    steps:
-      - id: deployment
+      - name: Deploy to GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v4
