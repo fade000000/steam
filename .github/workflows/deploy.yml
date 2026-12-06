@@ -1,4 +1,4 @@
-name: Repack Uncompressed EROFS & Deploy
+name: Update JS & Deploy to GitHub Pages
 
 on:
   workflow_dispatch:
@@ -22,19 +22,17 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Find latest github-pages artifact
         id: find
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=github-pages&per_page=10" --jq '[.artifacts[] | select(.expired == false)][0].workflow_run.id')
-          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
-            echo "No active github-pages artifact found!"
-            exit 1
-          fi
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Download existing github-pages artifact
+      - name: Download existing disk & wasm
         uses: actions/download-artifact@v4
         with:
           name: github-pages
@@ -42,20 +40,17 @@ jobs:
           github-token: ${{ github.token }}
           path: raw-artifact
 
-      - name: Extract and repack steam.erofs uncompressed (fixes vmalloc -ENOMEM)
-        run: |
-          sudo apt-get update && sudo apt-get install -y erofs-utils
-          mkdir -p dist mnt
+      - name: Bundle fresh main.js with unkernel
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: |
+          mkdir -p dist
           tar -xf raw-artifact/artifact.tar -C dist
-          sudo modprobe erofs || true
-          if sudo mount -t erofs -o loop dist/steam.erofs mnt; then
-            sudo mkfs.erofs -L kwroot dist/steam.erofs.new mnt
-            sudo umount mnt
-          else
-            sudo fsck.erofs --extract=mnt dist/steam.erofs
-            sudo mkfs.erofs -L kwroot dist/steam.erofs.new mnt
-          fi
-          mv -f dist/steam.erofs.new dist/steam.erofs
+          npm install
+          npx esbuild src/main.js --bundle --format=esm --outfile=dist/app.js
+          cp src/index.html dist/index.html
           ls -lh dist/
 
       - name: Configure Pages
