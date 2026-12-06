@@ -12,6 +12,7 @@ const log = (msg) => {
 };
 
 log("helo unkernel, can u see tis col steam thing?\n");
+log("Booting Linux in WASM + mounting steam.erofs...\n\n");
 
 const wispUrl = new URLSearchParams(location.search).get("wisp");
 
@@ -22,27 +23,53 @@ try {
     ...(wispUrl ? { net: wispBackend(wispUrl) } : {}),
   });
 
-  statusEl.textContent = "Running in browser WASM";
-
   vm.onOutput((bytes) => {
     log(dec.decode(bytes, { stream: true }));
   });
 
-  form.addEventListener("submit", (e) => {
+  // Helper to run commands via unkernel's exec RPC
+  const run = async (cmd, args = []) => {
+    log(`\n$ ${cmd} ${args.join(" ")}\n`);
+    try {
+      const res = await vm.exec(cmd, args);
+      if (res.stdout) log(res.stdout);
+      if (res.stderr) log(res.stderr);
+      return res;
+    } catch (e) {
+      log(`[Exec failed] ${e.message}\n`);
+    }
+  };
+
+  // Wait 1.5s for init / kwbox to mount and start listening
+  await new Promise((r) => setTimeout(r, 1500));
+  statusEl.textContent = "Ready - Executing Steam check...";
+
+  // 1. Check system and Steam files
+  await run("uname", ["-a"]);
+  await run("which", ["box64", "steam"]);
+  await run("ls", ["-lh", "/usr/bin/steam", "/opt/steamcmd"]);
+
+  // 2. Test box64 binary translation
+  await run("box64", ["-v"]);
+
+  // 3. Try launching Steam under Xvfb!
+  statusEl.textContent = "Running Steam in browser...";
+  await run("bash", [
+    "-c",
+    "LIBGL_ALWAYS_SOFTWARE=1 STEAMOS=1 STEAM_RUNTIME=1 DBUS_FATAL_WARNINGS=0 xvfb-run -a -s '-screen 0 1280x720x24' /usr/bin/steam -no-cef-sandbox -cef-disable-gpu",
+  ]);
+
+  // Hook up the input bar so you can type any command
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const cmd = input.value;
-    if (!cmd) return;
-    vm.write(cmd + "\n");
+    const line = input.value.trim();
+    if (!line) return;
     input.value = "";
+    const parts = line.split(" ");
+    await run(parts[0], parts.slice(1));
   });
 
-  vm.write(
-      [
-        'ls -la /usr/bin/steam /opt/steamcmd/steamcmd.sh $(command -v box64 || true) 2>&1',
-        'sudo -u user env HOME=/home/user LIBGL_ALWAYS_SOFTWARE=1 STEAMOS=1 STEAM_RUNTIME=1 DBUS_FATAL_WARNINGS=0 xvfb-run -a -s "-screen 0 1280x720x24" /usr/bin/steam -no-cef-sandbox -cef-disable-gpu 2>&1 || true',
-      ].join("\n") + "\n"
-    );
 } catch (err) {
-  statusEl.textContent = "boot failed";
+  statusEl.textContent = "Boot failed";
   log(`\n[Error] ${err?.stack || err}\n`);
 }
