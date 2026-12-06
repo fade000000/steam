@@ -1,4 +1,4 @@
-name: Deploy Existing Steam Artifact to GitHub Pages
+name: Repack Uncompressed EROFS & Deploy
 
 on:
   workflow_dispatch:
@@ -33,7 +33,6 @@ jobs:
             exit 1
           fi
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "Reusing artifact from run: $RUN_ID"
 
       - name: Download existing github-pages artifact
         uses: actions/download-artifact@v4
@@ -43,10 +42,20 @@ jobs:
           github-token: ${{ github.token }}
           path: raw-artifact
 
-      - name: Extract and verify files
+      - name: Extract and repack steam.erofs uncompressed (fixes vmalloc -ENOMEM)
         run: |
-          mkdir -p dist
+          sudo apt-get update && sudo apt-get install -y erofs-utils
+          mkdir -p dist mnt
           tar -xf raw-artifact/artifact.tar -C dist
+          sudo modprobe erofs || true
+          if sudo mount -t erofs -o loop dist/steam.erofs mnt; then
+            sudo mkfs.erofs -L kwroot dist/steam.erofs.new mnt
+            sudo umount mnt
+          else
+            sudo fsck.erofs --extract=mnt dist/steam.erofs
+            sudo mkfs.erofs -L kwroot dist/steam.erofs.new mnt
+          fi
+          mv -f dist/steam.erofs.new dist/steam.erofs
           ls -lh dist/
 
       - name: Configure Pages
