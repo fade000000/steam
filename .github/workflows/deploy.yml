@@ -1,0 +1,63 @@
+name: Build & Deploy Unkernel Steam
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up QEMU for ARM64 rootfs
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Install erofs-utils
+        run: sudo apt-get update && sudo apt-get install -y erofs-utils
+
+      - name: Build ARM64 Debian + Steam erofs image
+        run: |
+          docker build --platform=linux/arm64 -t unkernel-steam .
+          CID=$(docker create --platform=linux/arm64 unkernel-steam)
+          mkdir -p rootfs dist
+          docker export "$CID" | sudo tar -xf - -C rootfs
+          docker rm "$CID"
+          # Ensure /etc/resolv.conf exists and pack labelled kwroot for unkernel
+          sudo mkdir -p rootfs/etc
+          echo "nameserver 1.1.1.1" | sudo tee rootfs/etc/resolv.conf >/dev/null
+          sudo mkfs.erofs -L kwroot -zlz4hc dist/steam.erofs rootfs || sudo mkfs.erofs -L kwroot dist/steam.erofs rootfs
+
+      - name: Bundle unkernel SDK + WASM + HTML
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: |
+          npm install
+          npx esbuild src/main.js --bundle --format=esm --outfile=dist/app.js
+          find node_modules/unkernel -name "unkernel.wasm" -exec cp {} dist/unkernel.wasm \;
+          cp src/index.html dist/index.html
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
